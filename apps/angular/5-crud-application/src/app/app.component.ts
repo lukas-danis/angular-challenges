@@ -1,13 +1,24 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, OnInit } from '@angular/core';
+import { Store } from '@ngrx/store';
+import { Observable } from 'rxjs';
 import { ITodo } from './Itodo';
-import { AppService } from './app.service';
+import * as TodoActions from './store/todo.actions';
+import {
+  selectAllTodos,
+  selectTodosError,
+  selectTodosLoading,
+} from './store/todo.selectors';
 
 @Component({
   imports: [CommonModule],
   selector: 'app-root',
   template: `
-    <div *ngFor="let todo of todos">
+    <div *ngIf="loading$ | async">Loading...</div>
+    <div *ngIf="error$ | async as error" style="color: red">
+      Error: {{ error }}
+    </div>
+    <div *ngFor="let todo of todos$ | async">
       {{ todo.title }}
       {{ todo.completed }}
       <button (click)="update(todo)">Update</button>
@@ -17,26 +28,27 @@ import { AppService } from './app.service';
   styles: [],
 })
 export class AppComponent implements OnInit {
-  todos!: ITodo[];
+  todos$: Observable<ITodo[]>;
+  loading$: Observable<boolean>;
+  error$: Observable<string | null>;
 
-  private service = inject(AppService);
+  private store = inject(Store);
+
+  constructor() {
+    this.todos$ = this.store.select(selectAllTodos);
+    this.loading$ = this.store.select(selectTodosLoading);
+    this.error$ = this.store.select(selectTodosError);
+  }
 
   ngOnInit(): void {
-    this.service.getTodos().subscribe((todos) => {
-      console.log(todos);
-      this.todos = todos;
-    });
+    this.store.dispatch(TodoActions.loadTodos());
   }
 
-  update(todo: ITodo) {
-    this.service.updateTodo(todo).subscribe((todoUpdated: ITodo) => {
-      this.todos[todoUpdated.id - 1] = todoUpdated;
-    });
+  update(todo: ITodo): void {
+    this.store.dispatch(TodoActions.updateTodo({ todo }));
   }
 
-  delete(todo: ITodo) {
-    this.service.deleteTodo(todo.id).subscribe(() => {
-      this.todos = this.todos.filter((t) => t.id !== todo.id);
-    });
+  delete(todo: ITodo): void {
+    this.store.dispatch(TodoActions.deleteTodo({ id: todo.id }));
   }
 }
